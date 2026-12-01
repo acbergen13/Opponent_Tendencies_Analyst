@@ -42,7 +42,6 @@ __all__ = [
     "format_stat_value",
     "render_failure",
     "render_follow_up",
-    "render_progress",
     "render_report",
     "render_selection_summary",
 ]
@@ -160,16 +159,6 @@ def _stage_detail(stage: _Stage, status: SectionStatus) -> str:
 
 def _stage_line(stage: _Stage, status: SectionStatus) -> str:
     return f"{_STATUS_ICONS[status]} **{stage.title}**: {_stage_detail(stage, status)}"
-
-
-def render_progress(progress: RunProgress) -> str:
-    """Return one readable checklist line for an orchestrator event."""
-
-    stage = _STAGES.get(progress.step)
-    if stage is None:
-        who = agent_label(progress.agent) if progress.agent is not None else progress.step
-        return f"{_STATUS_ICONS.get(progress.status, '•')} **{who}**"
-    return _stage_line(stage, progress.status)
 
 
 class ProgressTracker:

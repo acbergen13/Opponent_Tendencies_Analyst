@@ -24,8 +24,9 @@
   `build_report`; `--stats-only` stops before credentials and the LLM. Tests
   inject fixtures and runners, so AppTest and CLI tests never touch the network
   or VT ARC.
-- `README.md` mirrors this status (status banner, "What works today" table,
-  roadmap). Update it when a stage completes so docs and tree stay consistent.
+- `README.md` is user-facing (purpose, setup, usage, troubleshooting) and keeps a
+  short Status table. Update that table when a feature changes status; keep
+  invariants and gotchas here, not in the README.
 
 ## Commands (run from the repo root)
 

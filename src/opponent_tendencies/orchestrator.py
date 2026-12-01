@@ -443,7 +443,7 @@ def _execute(
     outputs = tuple(result.output for result in fan.results)
 
     # ------------------------------------------------------------------
-    # 3. Synthesis (a failure here is a hard failure)
+    # 3. Synthesis (a failure here falls back to a degraded report)
     # ------------------------------------------------------------------
 
     log.agent_status[AgentName.SYNTHESIS] = SectionStatus.RUNNING

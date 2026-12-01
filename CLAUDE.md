@@ -35,11 +35,11 @@ Pipeline: `data/nflverse.py` → `data/play_store.py` (`data/seasons/<season>.js
 3. `agents/synthesis.py`, then `agents/verify.py`
 4. re-check citations and stamp the frozen `Report` (`models.py`)
 
-STA, synthesis, and verification failures are hard failures. BRA and CQA failures degrade to an explicit unavailable section.
+STA failures are hard failures. BRA and CQA failures degrade to an explicit failed or unavailable section; a synthesis failure falls back to the specialists' unmerged findings, and a verification failure withholds every finding. Both of those yield a degraded report.
 
 - `llm/`: `client.py` (bounded retries, streaming above 8,000 max tokens, one structured-output repair), `prompts/` (six prompts sharing one `PROMPT_VERSION` that feeds `report_id` and the cache key), `schemas.py` (wire schemas, converted to contracts in `agents/common.py`), and `optimize.py` (design-time only, never import at runtime).
 - `data/live_media.py`: at report time, fetches current team articles from allowlisted RSS feeds and stores them (see AGENTS.md); `LIVE_MEDIA=false` disables.
-- `cache.py`: content-addressed by opponent, weeks, prompt version, and data revision. Only successful reports are stored.
+- `cache.py`: content-addressed by opponent, weeks, prompt version, and data revision. Reports with a fallback synthesis or a `FAILED`/`TIMED_OUT` section are not stored (`ui/runner._cacheable`).
 - `ui/runner.py` is the shared entry used by `app.py` and `report_cli.py`/`scripts/report.py`. `ui/render.py` renders contracts.
 - `validation/checks.py`: pure checks returning `ValidationResult`s, not exceptions.
 - `evaluation.py` and `retrieval_eval.py` back `scripts/eval_*.py`; the live consistency eval is never imported by runtime code.

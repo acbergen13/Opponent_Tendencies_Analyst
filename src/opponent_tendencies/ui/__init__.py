@@ -1,9 +1,9 @@
 """Streamlit UI helpers: data loading, report building, follow-ups, rendering."""
 
 from opponent_tendencies.ui.render import (
+    ProgressTracker,
     render_failure,
     render_follow_up,
-    render_progress,
     render_report,
     render_selection_summary,
 )
@@ -21,6 +21,7 @@ from opponent_tendencies.ui.runner import (
 __all__ = [
     "FollowUpAnswer",
     "FollowUpTurn",
+    "ProgressTracker",
     "answer_follow_up",
     "build_report",
     "create_index",
@@ -28,7 +29,6 @@ __all__ = [
     "load_season",
     "render_failure",
     "render_follow_up",
-    "render_progress",
     "render_report",
     "render_selection_summary",
     "summarize_conversation",

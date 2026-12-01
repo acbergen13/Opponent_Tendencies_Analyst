@@ -12,7 +12,6 @@ from opponent_tendencies.ui.render import (
     agent_label,
     format_finding_line,
     format_stat_value,
-    render_progress,
 )
 from opponent_tendencies.ui.runner import (
     FollowUpTurn,
@@ -158,9 +157,11 @@ def test_render_helpers_use_stored_values_as_is() -> None:
 
 def test_agent_and_progress_labels_are_human_readable() -> None:
     assert agent_label(AgentName.BEAT_REPORTER) == "Beat reporters"
-    line = render_progress(RunProgress(step="sta", status=SectionStatus.RUNNING))
+    tracker = ProgressTracker()
+    tracker.update(RunProgress(step="sta", status=SectionStatus.RUNNING))
+    line = tracker.lines()[1]
     assert line.startswith("⏳ **Statistics agent**: ")
-    assert not line.startswith("sta") and ": running" not in line
+    assert ": running" not in line
 
 
 def test_progress_tracker_lists_every_stage_and_explains_outcomes() -> None:
