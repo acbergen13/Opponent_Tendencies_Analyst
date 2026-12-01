@@ -73,11 +73,17 @@ def main() -> None:
     opponent = next(team for team in teams if team.value == choice)
 
     played_weeks = season_data.played_weeks
-    default_weeks = list(played_weeks[-4:]) if played_weeks else []
+    # Seed and re-sort the selection through session state (not ``default=``) so
+    # the chips always read in week order, whatever order they were clicked in.
+    if "weeks_select" not in st.session_state:
+        st.session_state["weeks_select"] = sorted(played_weeks[-4:])
+    else:
+        st.session_state["weeks_select"] = sorted(
+            week for week in st.session_state["weeks_select"] if week in played_weeks
+        )
     weeks = st.multiselect(
         "Regular-season weeks",
         options=list(played_weeks),
-        default=default_weeks,
         key="weeks_select",
         help="Only weeks with at least one completed regular-season game are selectable.",
     )
