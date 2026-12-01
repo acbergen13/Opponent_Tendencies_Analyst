@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from opponent_tendencies.ui.pdf_export import build_report_pdf, report_pdf_filename
+from opponent_tendencies.ui.pdf_export import _week_span, build_report_pdf, report_pdf_filename
 from tests.unit.factories import make_report
 
 
@@ -47,3 +47,22 @@ def test_export_button_shown_with_a_report() -> None:
 
     assert not app.exception
     assert any(item.label == "Export to PDF" for item in app.get("download_button"))
+
+
+def test_week_span_collapses_runs_into_ranges() -> None:
+    assert _week_span([1, 2, 3, 4]) == "1–4"
+    assert _week_span([1, 2, 5, 7, 8, 9]) == "1, 2, 5, 7–9"
+    assert _week_span([6]) == "6"
+
+
+def test_stat_tables_with_notes_lay_out() -> None:
+    """Table notes once wrapped a KeepTogether inside a grid cell and broke layout."""
+
+    report = make_report()
+    tables = [
+        table.model_copy(update={"notes": ["small sample in weeks 1-3"]})
+        for table in report.stat_tables
+    ]
+    data = build_report_pdf(report.model_copy(update={"stat_tables": tables}))
+
+    assert data.startswith(b"%PDF-")
