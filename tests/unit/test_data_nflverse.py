@@ -95,6 +95,28 @@ def test_deleted_play_is_dropped_and_counted() -> None:
     assert batch.skipped_non_regular == 0
 
 
+def test_two_point_try_is_dropped_and_counted() -> None:
+    rows = pbp_rows()
+    for row in rows:
+        row["two_point_attempt"] = 0.0
+    rows[0].update(
+        two_point_attempt=1.0,
+        down=None,
+        ydstogo=0,
+        yardline_100=2,
+        third_down_converted=0.0,
+        third_down_failed=0.0,
+    )
+
+    batch = normalize_plays(frame(rows), season=SEASON)
+
+    assert len(batch.plays) == len(rows) - 1
+    assert batch.skipped_two_point == 1
+    assert batch.skipped_deleted == 0
+    dropped = (rows[0]["game_id"], int(rows[0]["play_id"]))
+    assert all((play.game_id, play.play_id) != dropped for play in batch.plays)
+
+
 def test_non_regular_play_is_dropped_and_counted() -> None:
     batch = normalize_plays(frame(one_row(season_type="POST")), season=SEASON)
 

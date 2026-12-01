@@ -107,6 +107,9 @@ quarto inspect docs/final_project_reqs_and_arch_zachary_and_adam.qmd  # config c
   column raises `MissingColumnsError` instead of being skipped. `nflreadpy`
   returns Polars, 2026 uses `WAS` (aliased to `WSH`), and nflverse fills
   third-down flags on every row, so the normalizer keeps them only on down 3.
+  Two-point tries (`two_point_attempt`, run/pass with no down) are dropped and
+  counted as `skipped_two_point`; they are not downs. Play-store
+  `SCHEMA_VERSION` 2 refuses older stores that may still hold them.
   Re-spike the client before changing the column list.
 - `data/seasons/<season>.json` is generated: `SeasonStore` upserts by `game_id` /
   `(game_id, play_id)` in one atomic write and does not rewrite unchanged data, so
@@ -199,7 +202,11 @@ quarto inspect docs/final_project_reqs_and_arch_zachary_and_adam.qmd  # config c
   failure uses `fallback_synthesis` (specialist findings unmerged, still
   verified) and records SYN as `FAILED`/`TIMED_OUT`; a verification failure
   withholds every finding as weak evidence and records SYN as `UNAVAILABLE`.
-  Both yield a `DEGRADED` report that is never cached. Timeouts
+  Both yield a `DEGRADED` report that is never cached. A BRA/CQA section that
+  errored or produced invalid output is `FAILED` (a timeout is `TIMED_OUT`);
+  `UNAVAILABLE` means it had no usable sources. `ui/runner._cacheable` stores a
+  report only when SYN completed and every specialist is `COMPLETED` or
+  `UNAVAILABLE`, so a transient specialist failure is retried. Timeouts
   are bounded `Future.result` waits (`shutdown(wait=False, cancel_futures=True)`);
   a worker that produces no result within its budget is the stall detector — it
   is abandoned and follows the same failure matrix, so no stage can wait forever.
@@ -239,7 +246,8 @@ quarto inspect docs/final_project_reqs_and_arch_zachary_and_adam.qmd  # config c
   publishers (`LIVE_SOURCES`, no author allowlist), keeps team-focused articles,
   assigns the week of the team's latest game on/before publication, and has the
   LLM *propose* coach quotes that Python keeps only if they are exact substrings
-  of the body. Stored articles are never refetched; a 3-hour per-team stamp
+  of the body and the speaker's surname appears within `SPEAKER_WINDOW_CHARS`
+  of the quote (the model's attribution is not trusted). Stored articles are never refetched; a 3-hour per-team stamp
   (`data/media/live_<season>.json`) skips repeat fetches. Live items are
   `ARTICLE` media; CQA therefore retrieves `kind="quote"` units from all media
   types. Failures log a warning and fall back to stored media. Add team feeds in

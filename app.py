@@ -20,9 +20,9 @@ from opponent_tendencies.orchestrator import RunProgress
 from opponent_tendencies.ui.graphics import football_svg, helmet_svg, team_theme_css
 from opponent_tendencies.ui.pdf_export import build_report_pdf, report_pdf_filename
 from opponent_tendencies.ui.render import (
+    ProgressTracker,
     render_failure,
     render_follow_up,
-    render_progress,
     render_report,
     render_selection_summary,
 )
@@ -169,24 +169,30 @@ def _render_run_controls(
         st.session_state["report"] = None
         st.session_state["follow_up_turns"] = []
         progress_box = st.empty()
-        events: list[str] = []
+        tracker = ProgressTracker()
+        title = f"Building the {TEAM_DISPLAY_NAMES[opponent]} scouting report"
+
+        def draw_progress() -> None:
+            with progress_box.container(border=True):
+                st.markdown(f"**{title}**")
+                st.progress(tracker.fraction, text=tracker.headline())
+                st.markdown(tracker.markdown())
 
         def on_progress(event: RunProgress) -> None:
-            line = render_progress(event)
-            events.append(line)
-            progress_box.info("\n\n".join(events[-4:]))
+            if tracker.update(event):
+                draw_progress()
 
+        draw_progress()
         runner = st.session_state.get("report_runner", build_report)
         try:
-            with st.spinner("Running the specialist agents…"):
-                run = runner(
-                    opponent=opponent,
-                    weeks=weeks,
-                    season=season,
-                    data_dir=data_dir,
-                    chroma_dir=chroma_dir,
-                    on_progress=on_progress,
-                )
+            run = runner(
+                opponent=opponent,
+                weeks=weeks,
+                season=season,
+                data_dir=data_dir,
+                chroma_dir=chroma_dir,
+                on_progress=on_progress,
+            )
         except ConfigurationError as exc:
             st.session_state["last_error"] = str(exc)
             st.session_state["report"] = None

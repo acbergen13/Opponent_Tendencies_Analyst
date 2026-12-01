@@ -42,7 +42,9 @@ __all__ = [
     "default_store_path",
 ]
 
-SCHEMA_VERSION: Final = 1
+# 2: two-point tries are no longer stored as plays. A version-1 store may hold
+# them, so it is refused with the delete-and-refresh recovery step.
+SCHEMA_VERSION: Final = 2
 
 _STORE_DIR: Final = "seasons"
 

@@ -8,6 +8,7 @@ import pytest
 from opponent_tendencies.models import AgentName, EvidenceKind, SectionStatus, StatUnit
 from opponent_tendencies.orchestrator import RunProgress
 from opponent_tendencies.ui.render import (
+    ProgressTracker,
     agent_label,
     format_finding_line,
     format_stat_value,
@@ -157,10 +158,32 @@ def test_render_helpers_use_stored_values_as_is() -> None:
 
 def test_agent_and_progress_labels_are_human_readable() -> None:
     assert agent_label(AgentName.BEAT_REPORTER) == "Beat reporters"
-    line = render_progress(
-        RunProgress(step="specialists", status=SectionStatus.RUNNING, agent=AgentName.STATISTICS)
-    )
-    assert line == "specialists Statistics: running"
+    line = render_progress(RunProgress(step="sta", status=SectionStatus.RUNNING))
+    assert line.startswith("⏳ **Statistics agent**: ")
+    assert not line.startswith("sta") and ": running" not in line
+
+
+def test_progress_tracker_lists_every_stage_and_explains_outcomes() -> None:
+    tracker = ProgressTracker()
+    assert tracker.fraction == 0
+    assert tracker.headline().startswith("Gathering")
+    assert len(tracker.lines()) == 6
+    assert all(":gray[Waiting]" in line for line in tracker.lines())
+
+    tracker.update(RunProgress("validation", SectionStatus.COMPLETED))
+    for step in ("sta", "bra", "cqa"):
+        tracker.update(RunProgress(step, SectionStatus.RUNNING))
+    tracker.update(RunProgress("sta", SectionStatus.COMPLETED))
+    tracker.update(RunProgress("cqa", SectionStatus.UNAVAILABLE))
+    assert tracker.headline() == "3 of 6 steps done · Working on: Beat-reporter agent"
+    assert tracker.fraction == 0.5
+    lines = tracker.lines()
+    assert lines[1].startswith("✅ **Statistics agent**")
+    assert "No usable sources" in lines[3]
+    assert not tracker.update(RunProgress("unknown", SectionStatus.RUNNING))
+
+    tracker.update(RunProgress("report", SectionStatus.COMPLETED))
+    assert tracker.fraction == 1.0 and tracker.headline() == "Report ready"
 
 
 def test_tendency_line_keeps_confidence_and_direction() -> None:

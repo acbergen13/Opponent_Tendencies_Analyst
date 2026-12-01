@@ -11,8 +11,9 @@ import pytest
 from pydantic import SecretStr
 
 from opponent_tendencies.config import Settings
+from opponent_tendencies.data.media_store import MediaData
 from opponent_tendencies.data.play_store import SeasonStore
-from opponent_tendencies.models import Team
+from opponent_tendencies.models import AgentName, SectionStatus, Team
 from opponent_tendencies.report_cli import build_parser, main, render_summary, run_payload
 from opponent_tendencies.ui.runner import build_report
 from tests.agent_fixtures import (
@@ -278,3 +279,57 @@ def test_build_report_does_not_cache_a_fallback_report(tmp_path: Path) -> None:
     assert recovered.report is not None and not recovered.cached
     assert requests
     assert list(cache_dir.glob("*.json"))
+
+
+def test_build_report_does_not_cache_a_failed_specialist_section(tmp_path: Path) -> None:
+    media = media_data(tmp_path)
+    cache_dir = tmp_path / "reports"
+
+    def build(handler: Any) -> Any:
+        client, requests = make_client(handler)
+        run = build_report(
+            opponent=Team.BUF,
+            weeks=[5, 6, 7, 8, 9],
+            season_data=sample_season_data(),
+            media_data=media,
+            index=media_index(media),
+            client=client,
+            cache_dir=cache_dir,
+        )
+        return run, requests
+
+    # A transient BRA failure still completes synthesis, but the report is not stored.
+    degraded, _ = build(_routing_handler(fail=frozenset({"bra"})))
+    assert degraded.report is not None and not degraded.cached
+    assert degraded.report.status.agent_status[AgentName.BEAT_REPORTER] is SectionStatus.FAILED
+    assert not list(cache_dir.glob("*.json"))
+
+    recovered, requests = build(_routing_handler())
+    assert recovered.report is not None and not recovered.cached
+    assert requests
+    assert list(cache_dir.glob("*.json"))
+
+
+def test_build_report_caches_a_report_whose_sections_have_no_sources(tmp_path: Path) -> None:
+    # No media at all: BRA and CQA are UNAVAILABLE, which a retry cannot change.
+    client, _ = make_client(_routing_handler())
+    first = build_report(
+        opponent=Team.BUF,
+        weeks=[5, 6, 7, 8, 9],
+        season_data=sample_season_data(),
+        media_data=MediaData(season=2026),
+        client=client,
+        cache_dir=tmp_path / "reports",
+    )
+    assert first.report is not None
+    assert first.report.status.agent_status[AgentName.BEAT_REPORTER] is SectionStatus.UNAVAILABLE
+
+    second = build_report(
+        opponent=Team.BUF,
+        weeks=[5, 6, 7, 8, 9],
+        season_data=sample_season_data(),
+        media_data=MediaData(season=2026),
+        client=client,
+        cache_dir=tmp_path / "reports",
+    )
+    assert second.cached

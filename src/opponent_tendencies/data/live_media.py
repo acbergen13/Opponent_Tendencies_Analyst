@@ -8,7 +8,8 @@ module keeps that store fresh for the *selected team*:
 2. download each article, extract its text, and assign it to the team's most
    recent game week by publication date,
 3. ask the LLM to *propose* coach quotes, then keep only proposals that are an
-   exact character span of the stored body (the existing verbatim invariant),
+   exact character span of the stored body (the existing verbatim invariant)
+   and whose speaker's surname appears near the quote in that body,
 4. normalize through the same source policy as the curated corpus and upsert
    into the :class:`~opponent_tendencies.data.media_store.MediaStore`.
 
@@ -88,6 +89,9 @@ MAX_BODY_CHARS: Final = 40_000
 LLM_BODY_CHARS: Final = 12_000
 MIN_QUOTE_CHARS: Final = 20
 MAX_QUOTE_CHARS: Final = 600
+#: Characters on each side of a quote searched for its speaker's name.
+SPEAKER_WINDOW_CHARS: Final = 400
+_NAME_SUFFIXES: Final = frozenset({"jr", "sr", "ii", "iii", "iv", "v"})
 MAX_QUOTES_PER_ARTICLE: Final = 6
 MAX_FEED_BYTES: Final = 5_000_000
 MAX_PAGE_BYTES: Final = 3_000_000
@@ -651,6 +655,7 @@ def _extract_quotes(
             or not MIN_QUOTE_CHARS <= len(text) <= MAX_QUOTE_CHARS
             or text in seen
             or text not in body  # verbatim check; the model is never trusted
+            or not _speaker_named_near(body, text, proposal.speaker)
         ):
             continue
         seen.add(text)
@@ -667,6 +672,40 @@ def _extract_quotes(
         if len(verified) >= MAX_QUOTES_PER_ARTICLE:
             break
     return tuple(verified)
+
+
+def _speaker_surname(speaker: str) -> str | None:
+    """Return the speaker's surname, skipping generational suffixes."""
+
+    tokens = [token.strip(".,'\"()") for token in speaker.split()]
+    names = [token for token in tokens if token and token.lower() not in _NAME_SUFFIXES]
+    if not names or len(names[-1]) < 2:
+        return None
+    return names[-1]
+
+
+def _speaker_named_near(body: str, text: str, speaker: str) -> bool:
+    """Check the article names ``speaker`` near at least one copy of the quote.
+
+    The model's attribution is not trusted: an article that quotes both
+    coaches could otherwise store one coach's words under the other's name.
+    The surname must appear as a whole word within ``SPEAKER_WINDOW_CHARS`` of
+    the quote. A quote whose speaker is only named far away is dropped.
+    """
+
+    surname = _speaker_surname(speaker)
+    if surname is None:
+        return False
+    pattern = re.compile(rf"\b{re.escape(surname)}\b", re.IGNORECASE)
+    start = body.find(text)
+    while start != -1:
+        end = start + len(text)
+        before = body[max(0, start - SPEAKER_WINDOW_CHARS) : start]
+        after = body[end : end + SPEAKER_WINDOW_CHARS]
+        if pattern.search(before) or pattern.search(after):
+            return True
+        start = body.find(text, start + 1)
+    return False
 
 
 def _store_items(

@@ -120,6 +120,7 @@ class NormalizedPlays:
     plays: tuple[Play, ...] = ()
     skipped_deleted: int = 0
     skipped_non_regular: int = 0
+    skipped_two_point: int = 0
     unknown_play_types: int = 0
 
 
@@ -139,6 +140,7 @@ class _Skip(StrEnum):
 
     NON_REGULAR = "non_regular"
     DELETED = "deleted"
+    TWO_POINT = "two_point"
 
 
 def _frame_rows(frame: object) -> list[Mapping[str, object]]:
@@ -370,6 +372,10 @@ def _play_from_row(
         return _Skip.NON_REGULAR
     if _as_flag(row.get("play_deleted"), "play_deleted", label):
         return _Skip.DELETED
+    # nflverse tags two-point tries as run/pass plays with no down; they are not
+    # downs, so counting them would skew run/pass rate, red-zone, and distance rows.
+    if _as_flag(row.get("two_point_attempt"), "two_point_attempt", label):
+        return _Skip.TWO_POINT
 
     down = _as_int(row.get("down"), "down", label)
     play_type, _unknown = _as_play_type(row.get("play_type"))
@@ -423,6 +429,7 @@ def normalize_plays(frame: object, *, season: int | None = None) -> NormalizedPl
     kept: dict[str, Play] = {}
     skipped_deleted = 0
     skipped_non_regular = 0
+    skipped_two_point = 0
     unknown_play_types = 0
     for row in rows:
         label = _row_label(row)
@@ -430,6 +437,8 @@ def normalize_plays(frame: object, *, season: int | None = None) -> NormalizedPl
         if isinstance(result, _Skip):
             if result is _Skip.NON_REGULAR:
                 skipped_non_regular += 1
+            elif result is _Skip.TWO_POINT:
+                skipped_two_point += 1
             else:
                 skipped_deleted += 1
             continue
@@ -445,6 +454,7 @@ def normalize_plays(frame: object, *, season: int | None = None) -> NormalizedPl
         plays=tuple(sorted(kept.values(), key=lambda play: (play.game_id, play.play_id))),
         skipped_deleted=skipped_deleted,
         skipped_non_regular=skipped_non_regular,
+        skipped_two_point=skipped_two_point,
         unknown_play_types=unknown_play_types,
     )
 

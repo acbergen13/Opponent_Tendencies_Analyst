@@ -36,6 +36,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(report.summary())
     print(f"Skipped deleted plays: {report.plays.skipped_deleted}")
     print(f"Skipped non-regular plays: {report.plays.skipped_non_regular}")
+    print(f"Skipped two-point tries: {report.plays.skipped_two_point}")
     print(f"Unknown play types (kept as 'unknown'): {report.plays.unknown_play_types}")
 
     state = store.load()

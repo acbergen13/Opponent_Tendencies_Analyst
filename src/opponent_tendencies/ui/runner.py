@@ -19,7 +19,7 @@ import os
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import cast
+from typing import Final, cast
 
 from opponent_tendencies.agents.common import LLMCompleter
 from opponent_tendencies.cache import ReportCache, cache_key
@@ -199,14 +199,29 @@ def build_report(
     return run
 
 
-def _cacheable(report: Report) -> bool:
-    """Cache only reports whose synthesis completed.
+_CACHEABLE_SPECIALIST_STATUSES: Final = frozenset(
+    {SectionStatus.COMPLETED, SectionStatus.UNAVAILABLE}
+)
 
-    A synthesis or verification failure yields a deterministic fallback report;
-    caching it would keep serving the fallback after the endpoint recovers.
+
+def _cacheable(report: Report) -> bool:
+    """Cache only reports that a retry could not improve.
+
+    Synthesis must have completed (a synthesis or verification failure yields a
+    fallback report). Each specialist must have completed or be ``UNAVAILABLE``,
+    which means it had no usable sources for this data revision. A ``FAILED`` or
+    ``TIMED_OUT`` specialist is transient, and caching that report would keep
+    serving the gap after the endpoint recovers.
     """
 
-    return report.status.agent_status.get(AgentName.SYNTHESIS) is SectionStatus.COMPLETED
+    statuses = report.status.agent_status
+    if statuses.get(AgentName.SYNTHESIS) is not SectionStatus.COMPLETED:
+        return False
+    return all(
+        status in _CACHEABLE_SPECIALIST_STATUSES
+        for agent, status in statuses.items()
+        if agent is not AgentName.SYNTHESIS
+    )
 
 
 LiveRefresher = Callable[..., LiveMediaReport]

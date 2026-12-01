@@ -11,6 +11,7 @@ import httpx
 
 from opponent_tendencies.data.live_media import (
     LEAGUE_FEEDS,
+    _speaker_named_near,
     refresh_live_media,
 )
 from opponent_tendencies.data.media_store import MediaStore
@@ -129,6 +130,29 @@ def test_fetches_team_articles_with_week_and_verbatim_quotes(tmp_path: Path) -> 
     assert item.source_type is MediaType.ARTICLE and str(item.url) == ARTICLE_URL
     (quote,) = data.quotes
     assert quote.text == QUOTE and item.body[quote.char_start : quote.char_end] == QUOTE
+
+
+def test_drops_a_quote_attributed_to_a_speaker_the_article_does_not_name(
+    tmp_path: Path,
+) -> None:
+    # The quote is verbatim, but the article never names this speaker near it.
+    wrong = ExtractedQuote(speaker="Mike Vrabel", speaker_role=SpeakerRole.HEAD_COACH, text=QUOTE)
+    report, store, _ = _run(tmp_path, _Client([wrong]))
+
+    assert report.added == 1
+    assert report.quotes == 0
+    assert store.load().quotes == ()
+
+
+def test_speaker_check_needs_the_surname_near_the_quote() -> None:
+    filler = "x " * 400
+    body = f'Sean McDermott spoke Monday. {filler}"{QUOTE}" he said.'
+
+    assert _speaker_named_near(f'McDermott said "{QUOTE}"', QUOTE, "Sean McDermott")
+    assert _speaker_named_near(f'"{QUOTE}" said mcdermott.', QUOTE, "Sean McDermott")
+    assert not _speaker_named_near(body, QUOTE, "Sean McDermott")
+    assert _speaker_named_near(f"Dennis Allen Jr. said {QUOTE}", QUOTE, "Dennis Allen Jr.")
+    assert not _speaker_named_near(f"McDermottson said {QUOTE}", QUOTE, "Sean McDermott")
 
 
 def test_skips_offdomain_noise_and_stale_entries(tmp_path: Path) -> None:

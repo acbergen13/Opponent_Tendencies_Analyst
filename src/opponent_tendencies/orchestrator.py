@@ -857,7 +857,7 @@ def _run_specialists(
                         prompt_version=prompt_version,
                     )
                 )
-                _notify(on_progress, agent.value.lower(), SectionStatus.UNAVAILABLE, agent=agent)
+                _notify(on_progress, agent.value.lower(), SectionStatus.FAILED, agent=agent)
                 continue
 
             if outcome.timed_out:
@@ -909,7 +909,7 @@ def _run_specialists(
                     prompt_version=prompt_version,
                 )
             )
-            _notify(on_progress, agent.value.lower(), SectionStatus.UNAVAILABLE, agent=agent)
+            _notify(on_progress, agent.value.lower(), SectionStatus.FAILED, agent=agent)
     finally:
         # A timed-out worker cannot be killed; abandon it instead of blocking
         # the run forever. Its client call is bounded by the client timeout.
@@ -1041,6 +1041,9 @@ def _failed_agent_result(
             weeks=weeks,
             prompt_version=prompt_version,
             limitation=limitation,
+            # FAILED, not UNAVAILABLE: the section broke (and may work on a retry),
+            # rather than having no sources. The report cache relies on the difference.
+            status=SectionStatus.FAILED,
         ),
         warnings=(
             _warning(

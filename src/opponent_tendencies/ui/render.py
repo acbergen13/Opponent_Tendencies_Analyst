@@ -9,6 +9,7 @@ report, or hide a warning.
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 
 import streamlit as st
 
@@ -20,6 +21,7 @@ from opponent_tendencies.models import (
     Game,
     Report,
     RunFailureReason,
+    SectionStatus,
     SplitDimension,
     StatMetric,
     StatRow,
@@ -33,6 +35,7 @@ from opponent_tendencies.orchestrator import ReportRun, RunProgress
 from opponent_tendencies.ui.graphics import football_svg, helmet_svg
 
 __all__ = [
+    "ProgressTracker",
     "agent_label",
     "analyzed_scrimmage_plays",
     "format_finding_line",
@@ -73,11 +76,151 @@ def format_finding_line(finding: Tendency) -> str:
     return f"{finding.statement} ({finding.confidence.value.lower()} confidence, {direction})"
 
 
-def render_progress(progress: RunProgress) -> str:
-    """Return a human-readable progress line for one orchestrator event."""
+@dataclass(frozen=True)
+class _Stage:
+    """One row of the build checklist, with what it says in each state."""
 
-    who = f" {agent_label(progress.agent)}" if progress.agent is not None else ""
-    return f"{progress.step}{who}: {progress.status.value}"
+    title: str
+    running: str
+    completed: str
+    unavailable: str = "No usable sources for these weeks, so this section is skipped"
+    failed: str = "Hit a problem. The report will flag this section as missing"
+    timed_out: str = "Took too long. The report will flag this section as missing"
+
+
+# Keyed by ``RunProgress.step`` as the orchestrator emits it.
+_STAGES: dict[str, _Stage] = {
+    "validation": _Stage(
+        title="Checking the selection",
+        running="Confirming the games, plays and weeks line up",
+        completed="Games and plays check out",
+    ),
+    "sta": _Stage(
+        title="Statistics agent",
+        running="Reading the play-by-play tables: run/pass mix, down and distance, field position",
+        completed="Statistical tendencies found",
+    ),
+    "bra": _Stage(
+        title="Beat-reporter agent",
+        running="Reading local coverage and film breakdowns from these weeks",
+        completed="Reporting reviewed",
+    ),
+    "cqa": _Stage(
+        title="Coach-quote agent",
+        running="Reviewing what the coaches said about their plans",
+        completed="Coach quotes reviewed",
+    ),
+    "synthesis": _Stage(
+        title="Synthesis",
+        running="Merging the three agents' findings into one scouting report",
+        completed="Findings merged",
+        failed="Could not merge. Each agent's own findings are used instead",
+        timed_out="Took too long. Each agent's own findings are used instead",
+    ),
+    "verification": _Stage(
+        title="Fact check",
+        running="Checking every claim against the sources it cites",
+        completed="Every claim checked",
+        failed="Could not verify claims, so unverified findings are held back",
+    ),
+}
+
+_STATUS_ICONS: dict[SectionStatus, str] = {
+    SectionStatus.PENDING: "⚪",
+    SectionStatus.RUNNING: "⏳",
+    SectionStatus.COMPLETED: "✅",
+    SectionStatus.UNAVAILABLE: "➖",
+    SectionStatus.FAILED: "⚠️",
+    SectionStatus.TIMED_OUT: "⏱️",
+}
+
+_FINISHED = frozenset(
+    {
+        SectionStatus.COMPLETED,
+        SectionStatus.UNAVAILABLE,
+        SectionStatus.FAILED,
+        SectionStatus.TIMED_OUT,
+    }
+)
+
+
+def _stage_detail(stage: _Stage, status: SectionStatus) -> str:
+    if status is SectionStatus.PENDING:
+        return ":gray[Waiting]"
+    if status is SectionStatus.RUNNING:
+        return f"{stage.running}…"
+    if status is SectionStatus.COMPLETED:
+        return f":green[{stage.completed}]"
+    if status is SectionStatus.UNAVAILABLE:
+        return f":gray[{stage.unavailable}]"
+    if status is SectionStatus.TIMED_OUT:
+        return f":orange[{stage.timed_out}]"
+    return f":orange[{stage.failed}]"
+
+
+def _stage_line(stage: _Stage, status: SectionStatus) -> str:
+    return f"{_STATUS_ICONS[status]} **{stage.title}**: {_stage_detail(stage, status)}"
+
+
+def render_progress(progress: RunProgress) -> str:
+    """Return one readable checklist line for an orchestrator event."""
+
+    stage = _STAGES.get(progress.step)
+    if stage is None:
+        who = agent_label(progress.agent) if progress.agent is not None else progress.step
+        return f"{_STATUS_ICONS.get(progress.status, '•')} **{who}**"
+    return _stage_line(stage, progress.status)
+
+
+class ProgressTracker:
+    """Track build progress as a checklist of every stage, in pipeline order.
+
+    Orchestrator events update one stage each; stages that have not reported
+    yet stay ``PENDING`` so the reader sees what is still to come.
+    """
+
+    def __init__(self) -> None:
+        self._states: dict[str, SectionStatus] = dict.fromkeys(_STAGES, SectionStatus.PENDING)
+        self._done = False
+
+    def update(self, event: RunProgress) -> bool:
+        """Apply ``event``; return whether the checklist changed."""
+
+        if event.step == "report":
+            self._done = True
+            return True
+        if event.step not in self._states:
+            return False
+        self._states[event.step] = event.status
+        return True
+
+    @property
+    def fraction(self) -> float:
+        if self._done:
+            return 1.0
+        finished = sum(1 for status in self._states.values() if status in _FINISHED)
+        return finished / len(self._states)
+
+    def headline(self) -> str:
+        if self._done:
+            return "Report ready"
+        running = [
+            _STAGES[step].title
+            for step, status in self._states.items()
+            if status is SectionStatus.RUNNING
+        ]
+        if not running:
+            if all(status is SectionStatus.PENDING for status in self._states.values()):
+                return "Gathering the latest team news and stored data…"
+            return "Assembling the report…"
+        finished = sum(1 for status in self._states.values() if status in _FINISHED)
+        return f"{finished} of {len(self._states)} steps done · Working on: {', '.join(running)}"
+
+    def lines(self) -> list[str]:
+        return [_stage_line(_STAGES[step], status) for step, status in self._states.items()]
+
+    def markdown(self) -> str:
+        return "  \n".join(self.lines())
 
 
 def render_selection_summary(
